@@ -1,0 +1,65 @@
+$ node examples/buggy-server.ts --bug no-keys &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+VIOLATION     Sequential replay
+              calibration: 201
+              second calibration: 201
+              first request: 201
+              replay: 201
+              state-changed: State changed after the replay: the operation had an effect again.
+              different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+                state /charges/3: (absent) -> {"id":"ch_9e811618-d38f-4b7f-8c13-82c27439352e","account":"demo-3fdf0c9d-9bf1-4855-ae1d-ea30008f62eb","amount":500}
+                state /total: 1500 -> 2000
+                body /id: "ch_3d0b7cb6-939e-4e92-b581-9c31a39b3f00" -> "ch_9e811618-d38f-4b7f-8c13-82c27439352e"
+VIOLATION     Concurrent duplicates
+              round 1: 8 duplicates: 8 × 201
+              later replay: 201
+              different-result: The answers differ between two concurrent duplicates. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+              duplicate-effect: 8 concurrent duplicates and one later replay changed state more than one operation does.
+                body /id: "ch_75e65a34-bc74-456e-89e7-91052aaee62a" -> "ch_e9264653-4737-4583-986a-d7825cc8b3e4"
+                state /charges/4: (absent) -> {"id":"ch_75e65a34-bc74-456e-89e7-91052aaee62a","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/5: (absent) -> {"id":"ch_e9264653-4737-4583-986a-d7825cc8b3e4","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/6: (absent) -> {"id":"ch_82245ae6-0423-4853-b34d-6813f6c81bff","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/7: (absent) -> {"id":"ch_dcb56190-5bd6-4b96-aa70-a14d26d5445e","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/8: (absent) -> {"id":"ch_445ed66e-31c2-4c06-af1f-e3fa9c79350e","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/9: (absent) -> {"id":"ch_7cca89cb-f76b-48e6-83c1-742db4bffd27","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/10: (absent) -> {"id":"ch_4ae1e8b9-ff14-4a15-b2e4-e1a893fe265f","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/11: (absent) -> {"id":"ch_7f4dd5e9-7461-4b8b-8ad3-ac3f2916cb59","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /charges/12: (absent) -> {"id":"ch_52a736c3-6c53-43ab-8bae-b201e76d08ff","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                state /total: 2000 -> 6500
+VIOLATION     Same key, different body
+              alternate body, own key: 201
+              first request: 201
+              same key, alternate body: 201
+              state-changed: State changed after the request with a different body: the operation had an effect again.
+              different-body-accepted: The server answered 201 to a used key with a different body; expect.differentBody asks for a rejection.
+                state /charges/15: (absent) -> {"id":"ch_78b77aa2-6908-43bb-a98f-b922ba6ecbcd","account":"demo-e8c7c33a-628a-4ecf-99f4-1ce364f46cd0","amount":700}
+                state /total: 7700 -> 8400
+                body /id: "ch_7575786f-fd7b-419f-aba3-7a30ef17e9fa" -> "ch_78b77aa2-6908-43bb-a98f-b922ba6ecbcd"
+                body /amount: 500 -> 700
+VIOLATION     Key reuse after an error
+              failing request: 503
+              identical retry: 201
+              replay of the success: 201
+              state-changed: State changed after the replay after the successful retry: the operation had an effect again.
+              different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+                state /charges/17: (absent) -> {"id":"ch_b5f5436b-aa28-44b2-9982-e9754fed634b","account":"demo-34d05011-c08e-4fa1-9019-1ed0b5a704d2","amount":500}
+                state /total: 8900 -> 9400
+                body /id: "ch_202bfd93-fa3e-4aa4-9ee7-6a548d7c5c8e" -> "ch_b5f5436b-aa28-44b2-9982-e9754fed634b"
+              note: The retry was executed and succeeded.
+VIOLATION     Replay after a client disconnect
+              first request: disconnected on purpose
+              retry: 201
+              second retry: 201
+              state-changed: State changed after the retry after a disconnect: the operation had an effect again.
+              different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+                state /charges/19: (absent) -> {"id":"ch_4f9fe9fe-fa66-410b-9bb0-1987324dbc0f","account":"demo-78ce7cbf-f438-4929-bef1-37db4d5b4bf0","amount":500}
+                state /total: 9900 -> 10400
+                body /id: "ch_4f9fe9fe-fa66-410b-9bb0-1987324dbc0f" -> "ch_9149af35-5de6-411e-a193-f37eea362916"
+VIOLATION     Missing key
+              request without a key: 201
+              missing-key-accepted: The server executed a request without a key (201); expect.missingKey asks for a rejection.
+
+VIOLATION: 0 passed, 6 violated, 0 inconclusive, 0 skipped
+[exit code 1]

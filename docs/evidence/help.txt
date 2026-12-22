@@ -1,0 +1,18 @@
+$ node dist/cli.js --help
+Usage: twicefold <config.json> [options]
+
+Sends duplicate requests to an HTTP API and reports whether they had an effect twice.
+
+Options:
+  --scenario <ids>     Run only these, separated by commas: sequential, concurrent, different-body, after-error, disconnect, missing-key
+  --concurrency <n>    Duplicates per round, 2 to 32 (overrides concurrent.requests)
+  --allow-host <host>  Permit a host that is not loopback. Repeat for more hosts
+  --json <file>        Write the report as JSON; "-" writes to standard output instead of the text
+  --junit <file>       Write the report as JUnit XML; "-" as above
+  -h, --help           Show this help
+  -v, --version        Show the version
+
+Exit codes: 0 pass, 1 violation, 2 inconclusive, 3 usage or configuration error
+
+Only test systems that you are authorised to test: twicefold really sends the requests.
+[exit code 0]

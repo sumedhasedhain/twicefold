@@ -12,6 +12,7 @@ import {
   parsePointer,
   without,
   type Change,
+  type EffectComparison,
   type Json,
 } from "./json.ts";
 import type { Redact } from "./redact.ts";
@@ -52,6 +53,7 @@ export const TITLES: Record<ScenarioId, string> = {
 const UNRELATED = new Set([401, 403, 404, 405, 408, 425, 429]);
 const MAX_DIFFERENCES = 20;
 const RETRY_PAUSE_MS = 25;
+const HOLD_MS = 20;
 
 const ok = (r: Response) => r.status >= 200 && r.status < 300;
 
@@ -105,11 +107,18 @@ export function missingSetting(id: ScenarioId, config: Config): string | undefin
   return undefined;
 }
 
+interface Calibration {
+  /** What one operation does to every countable quantity of the state. */
+  one: Map<string, number>;
+  /** Quantities that did not change by the same amount twice, such as timestamps. */
+  uncountable: Set<string>;
+}
+
 class Suite {
   readonly #ctx: RunContext;
   readonly #config: Config;
   #f = new Findings();
-  #calibration: { effect: Map<string, number> } | Inconclusive | undefined;
+  #calibration: Calibration | Inconclusive | undefined;
   /** Set once a request ended without an answer: it may still change state later. */
   #unknownOutcome = false;
 
@@ -203,6 +212,9 @@ class Suite {
       const spec = this.#spec(op, { headers });
       const before = await this.#state();
       const prepared = await Promise.all(Array.from({ length: requests }, () => prepare(spec)));
+      // Lets the server take in every held request, and lets an answer that does not wait for
+      // the last byte arrive while we can still tell.
+      await sleep(HOLD_MS);
       // Synchronous loop: the last byte of every duplicate is written before this process can
       // read any answer to them, so all of them are outstanding at the same time.
       for (const p of prepared) p.release();
@@ -414,7 +426,6 @@ class Suite {
 
   async #disconnect() {
     const op = newOperation();
-    const one = this.#oneEffect();
     const before = await this.#state();
     const abandoned = await prepare(this.#spec(op));
     abandoned.release();
@@ -434,7 +445,7 @@ class Suite {
     // Wait for the abandoned request to take effect, so that the retry is a true duplicate.
     const deadline = performance.now() + this.#config.settleMs;
     let settled = await this.#state();
-    while (compareEffects(one, effect(before!, settled!)) !== "same") {
+    while (this.#compareWithOne(before!, settled!) !== "same") {
       if (performance.now() > deadline) {
         this.#unknownOutcome = true;
         throw new Inconclusive(
@@ -497,30 +508,57 @@ class Suite {
 
   // --- judging ---------------------------------------------------------------------------
 
-  /** Runs one ordinary operation, to learn that the request works and what it does to the state. */
+  /**
+   * Runs two ordinary operations, to learn that the request works and what one operation does to
+   * the state. Only what both change by the same amount can be counted: a timestamp cannot.
+   */
   async #calibrate() {
     if (this.#calibration instanceof Inconclusive) throw this.#calibration;
     if (this.#calibration) return;
     try {
-      const before = await this.#state();
+      const start = await this.#state();
       this.#baseline(await this.#send("calibration", newOperation()));
-      const after = await this.#state();
-      if (before === undefined || after === undefined) {
-        this.#calibration = { effect: new Map() };
+      if (start === undefined) {
+        this.#calibration = { one: new Map(), uncountable: new Set() };
         return;
       }
-      if (diff(before, after).length === 0) {
+      const middle = (await this.#state())!;
+      this.#baseline(await this.#send("second calibration", newOperation()));
+      const end = (await this.#state())!;
+      if (diff(start, middle).length === 0 || diff(middle, end).length === 0) {
         throw new Inconclusive(
           "A successful request did not change the probed state, so the probe cannot show a duplicate. Check probe.url and probe.select, or raise probe.delayMs if the change appears later.",
         );
       }
       await sleep(RETRY_PAUSE_MS);
-      if (diff(after, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);
-      this.#calibration = { effect: effect(before, after) };
+      if (diff(end, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);
+
+      const one = effect(start, middle);
+      const second = effect(middle, end);
+      const uncountable = new Set<string>();
+      for (const key of new Set([...one.keys(), ...second.keys()])) {
+        const only = (e: Map<string, number>) => new Map(e.has(key) ? [[key, e.get(key)!]] : []);
+        if (compareEffects(only(one), only(second)) !== "same") uncountable.add(key);
+      }
+      for (const key of uncountable) one.delete(key);
+      this.#calibration = { one, uncountable };
     } catch (error) {
       if (error instanceof Inconclusive) this.#calibration = error;
       throw error;
     }
+  }
+
+  /** Compares a state change with the effect of one operation, over the countable quantities. */
+  #compareWithOne(before: Json, after: Json): EffectComparison {
+    const { one, uncountable } = this.#calibration as Calibration;
+    if (one.size === 0) {
+      throw new Inconclusive(
+        "The probed state changes, but no number, list length or key count in it changes by the same amount for each operation, so operations cannot be counted. Probe something countable, such as a list or a total.",
+      );
+    }
+    const seen = effect(before, after);
+    for (const key of uncountable) seen.delete(key);
+    return compareEffects(one, seen);
   }
 
   /** Sends the first request of an operation and returns the state once its effect is complete. */
@@ -529,27 +567,15 @@ class Suite {
     const first = this.#baseline(await this.#send("first request", op));
     const before = await this.#state();
     if (start !== undefined && before !== undefined) {
-      const one = (this.#calibration as { effect: Map<string, number> }).effect;
-      if (compareEffects(one, effect(start, before)) !== "same") {
+      // Without anything countable the exact comparison after the replay still works.
+      const countable = (this.#calibration as Calibration).one.size > 0;
+      if (countable && this.#compareWithOne(start, before) !== "same") {
         throw new Inconclusive(
           "Two ordinary operations changed the probed state differently, so a later change cannot be attributed. The effect may arrive late (raise probe.delayMs), or other traffic may be changing the state.",
         );
       }
     }
     return { first, before };
-  }
-
-  #oneEffect(): Map<string, number> {
-    const one =
-      this.#calibration && "effect" in this.#calibration
-        ? this.#calibration.effect
-        : new Map<string, number>();
-    if (this.#config.probe && one.size === 0) {
-      throw new Inconclusive(
-        "The probed state changes, but no number, list length or key count in it does, so operations cannot be counted. Probe something countable, such as a list or a total.",
-      );
-    }
-    return one;
   }
 
   #baseline(outcome: Outcome): Response {
@@ -662,7 +688,7 @@ class Suite {
   async #expectOneEffect(before: Json | undefined, subject: string, problem?: string) {
     const after = await this.#state();
     if (before === undefined || after === undefined) return;
-    const comparison = compareEffects(this.#oneEffect(), effect(before, after));
+    const comparison = this.#compareWithOne(before, after);
     if (comparison === "more") {
       await this.#stateViolation(
         "duplicate-effect",
@@ -679,6 +705,7 @@ class Suite {
   }
 
   async #stateViolation(code: string, message: string, changes: Change[]) {
+    if (this.#f.violations.some((v) => v.code === code)) return;
     const settled = await this.#state();
     await sleep(RETRY_PAUSE_MS * 2);
     if (diff(settled, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);

@@ -1,0 +1,17 @@
+$ node examples/buggy-server.ts --bug missing-key &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+PASS          Same key, different body
+PASS          Key reuse after an error
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+VIOLATION     Missing key
+              request without a key: 201
+              missing-key-accepted: The server executed a request without a key (201); expect.missingKey asks for a rejection.
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

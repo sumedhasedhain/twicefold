@@ -1,0 +1,18 @@
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+INCONCLUSIVE  Sequential replay
+              The state probe failed: could not connect to 127.0.0.1:4107: connect ECONNREFUSED 127.0.0.1:4107.
+INCONCLUSIVE  Concurrent duplicates
+              The state probe failed: could not connect to 127.0.0.1:4107: connect ECONNREFUSED 127.0.0.1:4107.
+INCONCLUSIVE  Same key, different body
+              The state probe failed: could not connect to 127.0.0.1:4107: connect ECONNREFUSED 127.0.0.1:4107.
+INCONCLUSIVE  Key reuse after an error
+              The state probe failed: could not connect to 127.0.0.1:4107: connect ECONNREFUSED 127.0.0.1:4107.
+INCONCLUSIVE  Replay after a client disconnect
+              The state probe failed: could not connect to 127.0.0.1:4107: connect ECONNREFUSED 127.0.0.1:4107.
+INCONCLUSIVE  Missing key
+              The state probe failed: could not connect to 127.0.0.1:4107: connect ECONNREFUSED 127.0.0.1:4107.
+
+INCONCLUSIVE: 0 passed, 0 violated, 6 inconclusive, 0 skipped
+[exit code 2]

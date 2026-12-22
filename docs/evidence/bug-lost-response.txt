@@ -1,0 +1,21 @@
+$ node examples/buggy-server.ts --bug lost-response &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+PASS          Same key, different body
+PASS          Key reuse after an error
+              note: The retry was executed and succeeded.
+VIOLATION     Replay after a client disconnect
+              first request: disconnected on purpose
+              retry: 201
+              second retry: 201
+              state-changed: State changed after the retry after a disconnect: the operation had an effect again.
+                state /charges/10: (absent) -> {"id":"ch_53868bb7-9c8a-45ed-9ab5-2c074b531e6e","account":"demo-3365aee0-7ce8-4a57-8fba-5b81376c1f0a","amount":500}
+                state /total: 5200 -> 5700
+PASS          Missing key
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

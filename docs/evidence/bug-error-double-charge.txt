@@ -1,0 +1,21 @@
+$ node examples/buggy-server.ts --bug error-double-charge &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+PASS          Same key, different body
+VIOLATION     Key reuse after an error
+              failing request: 503
+              identical retry: 201
+              replay of the success: 201
+              duplicate-effect: The request that got 503 changed state, and its retry changed state again.
+                state /charges/9: (absent) -> {"id":"ch_324b63b8-0f42-4fda-a3ef-d7b8710f41e9","account":"demo-2486fcb6-7b8a-4d21-8376-22a45a763943","amount":500}
+                state /total: 4700 -> 5200
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+PASS          Missing key
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

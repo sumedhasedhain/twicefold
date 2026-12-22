@@ -1,0 +1,3 @@
+$ node dist/cli.js examples/not-loopback.config.json
+twicefold: Refusing to send requests to "192.0.2.1": it is not a loopback address. twicefold repeats state-changing requests on purpose. If you are authorised to test this host, add --allow-host 192.0.2.1
+[exit code 3]

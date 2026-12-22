@@ -1,0 +1,19 @@
+$ node examples/buggy-server.ts --bug body-ignored &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+VIOLATION     Same key, different body
+              alternate body, own key: 201
+              first request: 201
+              same key, alternate body: 201
+              different-body-accepted: The server answered 201 to a used key with a different body; expect.differentBody asks for a rejection.
+PASS          Key reuse after an error
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+PASS          Missing key
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

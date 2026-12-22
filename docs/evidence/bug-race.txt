@@ -1,0 +1,28 @@
+$ node examples/buggy-server.ts --bug race &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+VIOLATION     Concurrent duplicates
+              round 1: 8 duplicates: 8 × 201
+              later replay: 201
+              different-result: The answers differ between two concurrent duplicates. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+              duplicate-effect: 8 concurrent duplicates and one later replay changed state more than one operation does.
+                body /id: "ch_3fc5457a-2175-4e79-817f-6b029aef92c9" -> "ch_57e3ecc1-4ca3-4d21-be7f-f7add86181da"
+                state /charges/3: (absent) -> {"id":"ch_3fc5457a-2175-4e79-817f-6b029aef92c9","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/4: (absent) -> {"id":"ch_57e3ecc1-4ca3-4d21-be7f-f7add86181da","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/5: (absent) -> {"id":"ch_2bb9bb47-dc09-4883-9ec8-46351eb9cf5f","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/6: (absent) -> {"id":"ch_86f666d1-146a-4e26-9d4f-79b772694497","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/7: (absent) -> {"id":"ch_3ba4560d-6cbc-4355-83a3-ceacc6a37871","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/8: (absent) -> {"id":"ch_697f3dce-0fdf-45e3-8919-76261ed9ee68","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/9: (absent) -> {"id":"ch_f09c0f46-4135-40d5-9d2e-4c17bc03d171","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /charges/10: (absent) -> {"id":"ch_87cbcf08-1dec-49af-a4a6-d54113a78844","account":"demo-9267cf47-3f38-49d6-bbfd-7cc8c9920021","amount":500}
+                state /total: 1500 -> 5500
+PASS          Same key, different body
+PASS          Key reuse after an error
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+PASS          Missing key
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

@@ -1,0 +1,56 @@
+$ node examples/buggy-server.ts --bug body-ignored &
+$ node dist/cli.js examples/shop.config.json --scenario different-body --json -
+{
+  "tool": "twicefold",
+  "version": "0.1.0",
+  "draft": "draft-ietf-httpapi-idempotency-key-header-09",
+  "name": "demo shop",
+  "target": "POST http://127.0.0.1:4107/charges",
+  "verdict": "violation",
+  "summary": {
+    "pass": 0,
+    "violation": 1,
+    "inconclusive": 0,
+    "skipped": 0
+  },
+  "scenarios": [
+    {
+      "id": "different-body",
+      "title": "Same key, different body",
+      "verdict": "violation",
+      "evidence": "responses+state",
+      "reasons": [
+        {
+          "code": "different-body-accepted",
+          "message": "The server answered 201 to a used key with a different body; expect.differentBody asks for a rejection."
+        }
+      ],
+      "notes": [],
+      "exchanges": [
+        {
+          "label": "calibration",
+          "result": "201"
+        },
+        {
+          "label": "second calibration",
+          "result": "201"
+        },
+        {
+          "label": "alternate body, own key",
+          "result": "201"
+        },
+        {
+          "label": "first request",
+          "result": "201"
+        },
+        {
+          "label": "same key, alternate body",
+          "result": "201"
+        }
+      ],
+      "differences": [],
+      "durationMs": 103
+    }
+  ]
+}
+[exit code 1]

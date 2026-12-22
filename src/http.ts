@@ -112,9 +112,11 @@ export async function prepare(spec: RequestSpec): Promise<Prepared> {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    socket.destroy();
     sent.resolve();
-    done.resolve(outcome);
+    // Report only once the socket is gone, so that nothing outlives the run.
+    if (socket.closed) done.resolve(outcome);
+    else socket.once("close", () => done.resolve(outcome));
+    socket.destroy();
   };
   const fail = (reason: string) => finish({ kind: "failure", reason, outcomeUnknown: released });
 

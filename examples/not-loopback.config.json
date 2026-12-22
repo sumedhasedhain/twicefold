@@ -1,0 +1,4 @@
+{
+  "$comment": "192.0.2.1 is reserved for documentation (RFC 5737). twicefold refuses it without --allow-host.",
+  "request": { "url": "https://192.0.2.1/charges", "body": { "amount": 500 } }
+}

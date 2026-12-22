@@ -1,0 +1,15 @@
+$ node examples/correct-server.ts &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+PASS          Same key, different body
+PASS          Key reuse after an error
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+PASS          Missing key
+
+PASS: 6 passed, 0 violated, 0 inconclusive, 0 skipped
+[exit code 0]
