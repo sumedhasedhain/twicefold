@@ -1,0 +1,11 @@
+{
+  "name": "demo shop",
+  "request": {
+    "url": "http://127.0.0.1:4107/charges",
+    "body": { "account": "demo-{{uuid}}", "amount": 500 }
+  },
+  "alternateBody": { "account": "demo-{{uuid}}", "amount": 700 },
+  "failingRequest": { "headers": { "X-Demo-Fault": "once" } },
+  "probe": { "url": "http://127.0.0.1:4107/state" },
+  "expect": { "differentBody": "reject", "missingKey": "reject" }
+}

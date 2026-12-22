@@ -1,0 +1,51 @@
+{
+  "name": "twicefold",
+  "version": "0.1.0",
+  "description": "Sends the same request twice, at once and out of order, to test that an HTTP API is idempotent.",
+  "license": "MIT",
+  "author": "Sumedha Sedhain",
+  "type": "module",
+  "bin": {
+    "twicefold": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "docs/configuration.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sumedhasedhain/twicefold.git"
+  },
+  "keywords": [
+    "idempotency",
+    "idempotency-key",
+    "api-testing",
+    "concurrency",
+    "webhooks",
+    "cli"
+  ],
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test --test-concurrency=2 \"test/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm run build && npm test",
+    "demo:correct": "node examples/correct-server.ts",
+    "demo:buggy": "node examples/buggy-server.ts",
+    "evidence": "npm run build && node scripts/evidence.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "6.0",
+    "typescript-eslint": "^8.77.0"
+  }
+}
