@@ -9,11 +9,12 @@ VIOLATION     Same key, different body
               alternate body, own key: 201
               first request: 201
               same key, alternate body: 201
+              replay of the original: 201
               state-changed: State changed after the request with a different body: the operation had an effect again.
               different-body-accepted: The server answered 201 to a used key with a different body; expect.differentBody asks for a rejection.
-                state /charges/8: (absent) -> {"id":"ch_d178942f-c526-4505-9ecc-8d1596cae9db","account":"demo-03b3466f-b568-41eb-9e96-9dc10806a072","amount":700}
+                state /charges/8: (absent) -> {"id":"ch_b33be39a-f658-45c5-a2ff-5be66ebfbd7d","account":"demo-88eb8125-0e51-40d3-8e27-52e9d425a1f7","amount":700}
                 state /total: 4200 -> 4900
-                body /id: "ch_d1e53c3a-88c0-47f1-8f9b-d01aabdb337a" -> "ch_d178942f-c526-4505-9ecc-8d1596cae9db"
+                body /id: "ch_5327e80e-2928-46cb-b5b4-d4aa20ec1722" -> "ch_b33be39a-f658-45c5-a2ff-5be66ebfbd7d"
                 body /amount: 500 -> 700
 PASS          Key reuse after an error
               note: The retry was executed and succeeded.

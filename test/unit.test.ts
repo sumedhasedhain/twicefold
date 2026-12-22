@@ -121,6 +121,9 @@ test("guard: names are judged by every address they resolve to", async () => {
     "localhost.evil.test": ["203.0.113.5"],
     "metadata.test": ["169.254.169.254"],
     "mapped.test": ["::ffff:169.254.169.254"],
+    "nat64.test": ["64:ff9b::a9fe:a9fe"],
+    "6to4.test": ["2002:a9fe:a9fe::1"],
+    "nat64-ok.test": ["64:ff9b::c000:201"],
     "empty.test": [],
   };
   const lookup = (host: string) =>
@@ -134,10 +137,14 @@ test("guard: names are judged by every address they resolve to", async () => {
   }
   await assert.rejects(guard(new URL("http://empty.test/")), /no addresses/);
 
-  const allowing = createGuard(["MIXED.test.", "metadata.test", "mapped.test"], lookup);
+  const allowing = createGuard(
+    ["MIXED.test.", "metadata.test", "mapped.test", "nat64.test", "6to4.test", "nat64-ok.test"],
+    lookup,
+  );
   assert.equal((await allowing(new URL("http://mixed.test./"))).host, "mixed.test");
   // A name that was allowed may still not lead to a cloud metadata service.
-  for (const host of ["metadata.test", "mapped.test"]) {
+  await allowing(new URL("http://nat64-ok.test/"));
+  for (const host of ["metadata.test", "mapped.test", "nat64.test", "6to4.test"]) {
     await assert.rejects(allowing(new URL(`http://${host}/`)), /link-local/, host);
   }
   // Allowing one name allows neither its subdomains nor its siblings.

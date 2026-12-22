@@ -8,4 +8,4 @@ First release.
 - State probe, ignore rules and configurable expectations.
 - Text, JSON and JUnit reports.
 - Loopback only, unless a host is named with `--allow-host`.
-- A correct demo server and one with nine planted bugs.
+- A correct demo server and one with eleven planted bugs.

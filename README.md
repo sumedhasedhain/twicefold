@@ -68,14 +68,14 @@ The **probe** matters most. An API can return the stored answer and still charge
 
 ## Scenarios
 
-| Scenario         | What is sent                                                        | Violation when                                                      |
-| ---------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `sequential`     | A request, then the same again                                      | State changes again, or the answer differs or is an error           |
-| `concurrent`     | 8 duplicates released together, 3 rounds, then one replay per round | More than one effect, different results, or a key that stays locked |
-| `different-body` | A used key with another body                                        | The second body has an effect or gets a different successful answer |
-| `after-error`    | A request that fails, then the same again                           | Both attempts change state, or the key stays locked after the error |
-| `disconnect`     | A request whose client leaves without an answer, then a retry       | The retry has an effect again, or does not get a result             |
-| `missing-key`    | A request without a key                                             | It is accepted although you declared the key as required            |
+| Scenario         | What is sent                                                        | Violation when                                                                                      |
+| ---------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `sequential`     | A request, then the same again                                      | State changes again, or the answer differs or is an error                                           |
+| `concurrent`     | 8 duplicates released together, 3 rounds, then one replay per round | More than one effect, different results, or a key that stays locked                                 |
+| `different-body` | A used key with another body, then the original again               | The second body has an effect or gets a different successful answer, or the original result is lost |
+| `after-error`    | A request that fails, then the same again                           | The attempts together do more than one operation, or the key stays locked after the error           |
+| `disconnect`     | A request whose client leaves without an answer, then a retry       | The retry has an effect again, or does not get a result                                             |
+| `missing-key`    | A request without a key                                             | It is accepted although you declared the key as required                                            |
 
 `different-body`, `after-error` and `disconnect` need a setting (`alternateBody`, `failingRequest`, `probe`) and are skipped without it.
 
@@ -83,12 +83,12 @@ The expectations follow [draft-ietf-httpapi-idempotency-key-header-09](https://d
 
 ## Verdicts
 
-| Verdict        | Meaning                                                                           | Exit code |
-| -------------- | --------------------------------------------------------------------------------- | --------- |
-| `pass`         | The scenario ran as intended and nothing contradicted idempotency                 | 0         |
-| `violation`    | An observed effect or answer contradicts it; the differences are listed           | 1         |
-| `inconclusive` | The run could not tell: timeouts, 429, 5xx, a probe that sees nothing, no overlap | 2         |
-| `skipped`      | A setting is missing                                                              | –         |
+| Verdict        | Meaning                                                                                              | Exit code |
+| -------------- | ---------------------------------------------------------------------------------------------------- | --------- |
+| `pass`         | The scenario ran as intended and nothing contradicted idempotency                                    | 0         |
+| `violation`    | An observed effect or answer contradicts it; the differences are listed                              | 1         |
+| `inconclusive` | The run could not tell: timeouts, 429, 5xx, a probe that sees nothing, no overlap, an internal error | 2         |
+| `skipped`      | A setting is missing                                                                                 | –         |
 
 A usage or configuration error exits with 3. A violation in any scenario outweighs an inconclusive one.
 
@@ -110,35 +110,38 @@ In JUnit, a violation is a failure and an inconclusive scenario is an error.
 - It refuses every host that does not resolve to loopback, unless you name the host with `--allow-host`. A config file cannot allow a host.
 - Each host is resolved once and connections go to that checked address. Redirects are never followed and proxy variables are ignored.
 - It is not a load generator: at most 32 duplicates and 20 rounds.
-- Authorization headers, cookies, values read from the environment and fields with names such as `token` are replaced by `[redacted]`, also where the server echoes them.
+- Authorization headers, cookies, values read from the environment and fields with names such as `token` are replaced by `[redacted]`, also where the server echoes them. A copy that the server encodes, for example as Base64, is not recognised.
 
 ## How it works
 
 For the concurrent scenario twicefold opens all connections and sends each request except the last byte of its body. It then writes the last bytes in one go, before it can read any answer. No server that waits for the body can finish one duplicate before the others are on their way.
 
-It first runs two ordinary operations to learn what one operation does to the state, for example one more row and 500 more in total. A burst with a larger effect than that is a violation. Quantities that change by varying amounts, such as timestamps, are left out of this count. See [docs/architecture.md](docs/architecture.md).
+It first runs two ordinary operations to learn what one operation does to the state, for example one more row and 500 more in total. A burst with a larger effect than that is a violation. Quantities that change by varying amounts, such as the time of the last change, are left out of this count. A clock that runs by itself makes the run inconclusive until you leave it out with `probe.ignore`. See [docs/architecture.md](docs/architecture.md).
 
 ## Limits
 
 - "In flight together" is measured at the client. A fast or single-threaded server may still process the duplicates one after another, so a pass does not prove that no race exists. To force the overlap, add a delay or a barrier to a test build of your server and switch it on with `concurrent.headers`, as the demo servers do.
 - Other traffic during a run can look like a second effect. twicefold checks that the state is quiet, but it cannot notice every coincidence.
 - A counter that skips numbers, such as a database sequence shown as a top-level "last id", can look like a second effect. Leave it out with `probe.ignore`.
+- A second effect that arrives after the last look at the state is missed, for example a background job that charges again 150 ms after the replay. Raise `probe.delayMs` if your system works in the background.
+- A clock in the state that moves less than once a second, such as one that shows minutes, can tick at the wrong moment and look like an effect. Leave it out with `probe.ignore`.
 - Effects that the probe does not show, such as e-mails or calls to other services, are invisible.
 - Key expiry, key scope between users, and retries across restarts are not tested.
 - HTTP/1.1 only, and request bodies are JSON.
 
 ## Alternatives
 
-Checked in December 2026:
+Compared by their own documentation in December 2026:
 
-- [Schemathesis](https://schemathesis.readthedocs.io/en/stable/reference/checks/) generates tests from an API schema. None of its built-in checks covers duplicates or idempotency keys. Use it for schema conformance.
-- [k6](https://grafana.com/docs/k6/latest/javascript-api/k6-http/batch/) can send requests in parallel with `http.batch`. You write the checks yourself. Use it for load.
-- [snitch](https://github.com/ccwukong/snitch) is the closest: it has an idempotency check that compares the responses to repeated identical requests. Its page describes no look at server state, key reuse with another body, or errors and disconnects.
-- [Clobbr](https://github.com/parsecph/clobbr) sends parallel requests and reports timings and success rates.
+- [idempotency-tester](https://github.com/hhw12409/idempotency-tester) is the closest. It sends the same HTTP request many times with one key, in parallel or spread out, and compares the row count in the database with the number you expect. It also covers Kafka, SQS and RabbitMQ and has a GitHub Action, which twicefold does not. Choose it for message consumers, or if a test can query your database. Its README describes only repeated identical payloads, judged by that count. twicefold needs no database access, only a URL that shows the state, and it adds a used key with another body, reuse after an error, a client that disconnects, a missing key, and a comparison of the answers.
+- [webhook-tester](https://github.com/OmxKamesh/webhook-tester) (Webhook Chaos Lab) sends duplicate, concurrent and reordered events and a retry after a timeout, and checks a readback URL. Reordered events are something twicefold does not test. It sends its own fixed event format, so you write an adapter for it, and its README says that it has no authentication or custom headers. twicefold sends your real request.
+- [snitch](https://github.com/ccwukong/snitch) has an idempotency check that compares the responses to repeated identical requests. Its page describes no look at the state.
 - [HookChaos](https://dev.to/umutkeskin1001/hookchaos-webhook-stress-tester-cliopen-sourced-project-21ne) replays webhook failures, including duplicates and wrong order. Its announcement does not say how a result is judged, and its repository was not reachable when checked.
+- [Schemathesis](https://schemathesis.readthedocs.io/en/stable/reference/checks/) generates tests from an API schema. None of its built-in checks covers duplicates or idempotency keys. Use it for schema conformance.
+- [k6](https://grafana.com/docs/k6/latest/javascript-api/k6-http/batch/) can send requests in parallel with `http.batch`, and [Clobbr](https://github.com/parsecph/clobbr) measures parallel requests. Use them for load and timing.
 
 ## Development
 
-`npm run check` runs types, lint, build and tests in about 40 seconds. See [CONTRIBUTING.md](CONTRIBUTING.md), [ROADMAP.md](ROADMAP.md) and [docs/production-readiness.md](docs/production-readiness.md).
+`npm run check` runs types, lint, build and tests in about a minute. See [CONTRIBUTING.md](CONTRIBUTING.md), [ROADMAP.md](ROADMAP.md) and [docs/production-readiness.md](docs/production-readiness.md).
 
 MIT licence.

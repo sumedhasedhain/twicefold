@@ -9,6 +9,7 @@ VIOLATION     Same key, different body
               alternate body, own key: 201
               first request: 201
               same key, alternate body: 201
+              replay of the original: 201
               different-body-accepted: The server answered 201 to a used key with a different body; expect.differentBody asks for a rejection.
 PASS          Key reuse after an error
               note: The retry was executed and succeeded.

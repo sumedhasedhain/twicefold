@@ -14,10 +14,13 @@ function withFlaw(flaw: {
   ignoresBody?: boolean;
   keepsLockAfterError?: boolean;
   chargesBeforeFailing?: boolean;
+  queuesFailedJob?: boolean;
+  forgetsKeyOnMismatch?: boolean;
   savesOnDelivery?: boolean;
   chargesOnReplay?: boolean;
 }): Handler {
   const entries = new Map<string, Entry>();
+  const queued = new Set<string>();
 
   return async ({ key, fingerprint, order, faulty, onDelivery }, shop) => {
     if (!key) {
@@ -27,6 +30,8 @@ function withFlaw(flaw: {
     const seen = entries.get(key);
     if (seen) {
       if (seen.fingerprint !== fingerprint && !flaw.ignoresBody) {
+        // BUG mismatch-forgets-key: the next true retry finds no entry and charges again.
+        if (flaw.forgetsKeyOnMismatch) entries.delete(key);
         return problem(422, "Idempotency-Key is already used with a different body");
       }
       if (!seen.reply) return problem(409, "A request is outstanding for this Idempotency-Key");
@@ -40,6 +45,9 @@ function withFlaw(flaw: {
 
     // BUG error-double-charge: the money moves, and only then does the request fail.
     if (faulty && flaw.chargesBeforeFailing) await shop.charge(order, false);
+    // BUG error-requeued: the failed job stays queued and runs together with the retry.
+    if (queued.delete(key)) await shop.charge(order, false);
+    if (faulty && flaw.queuesFailedJob) queued.add(key);
     const reply = await shop.charge(order, faulty);
 
     if (reply.status >= 500) {
@@ -80,6 +88,8 @@ export const BUGS: Record<string, () => Handler> = {
   "body-ignored": () => withFlaw({ ignoresBody: true }),
   "error-burns-key": () => withFlaw({ keepsLockAfterError: true }),
   "error-double-charge": () => withFlaw({ chargesBeforeFailing: true }),
+  "error-requeued": () => withFlaw({ queuesFailedJob: true }),
+  "mismatch-forgets-key": () => withFlaw({ forgetsKeyOnMismatch: true }),
   "lost-response": () => withFlaw({ savesOnDelivery: true }),
   "missing-key": () => withFlaw({ allowsMissingKey: true }),
 };

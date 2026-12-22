@@ -1,0 +1,24 @@
+$ node examples/buggy-server.ts --bug mismatch-forgets-key &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+VIOLATION     Same key, different body
+              alternate body, own key: 201
+              first request: 201
+              same key, alternate body: 422
+              replay of the original: 201
+              state-changed: State changed after the replay of the original: the operation had an effect again.
+              different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+                state /charges/8: (absent) -> {"id":"ch_584c9139-2286-4464-92a3-7363b4042092","account":"demo-a6fbda4b-dbf0-4bc3-a650-ad0649c1966a","amount":500}
+                state /total: 4200 -> 4700
+                body /id: "ch_1c609edf-d4b3-4497-b8a3-1461835b903d" -> "ch_584c9139-2286-4464-92a3-7363b4042092"
+PASS          Key reuse after an error
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+PASS          Missing key
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

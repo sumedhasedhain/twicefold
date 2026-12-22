@@ -32,6 +32,9 @@ export function createRedactor(secrets: string[]): Redact {
   const redact: Redact = (value, name) => {
     if (name !== undefined && isSensitiveName(name) && value !== null) return REDACTED;
     if (typeof value === "string") return text(value);
+    if (typeof value === "number") {
+      return known.some((secret) => String(value).includes(secret)) ? REDACTED : value;
+    }
     if (Array.isArray(value)) return value.map((item) => redact(item));
     if (isObject(value)) {
       return Object.fromEntries(Object.entries(value).map(([k, v]) => [text(k), redact(v, k)]));

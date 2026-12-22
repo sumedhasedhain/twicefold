@@ -12,7 +12,7 @@ Options:
   -h, --help           Show this help
   -v, --version        Show the version
 
-Exit codes: 0 pass, 1 violation, 2 inconclusive, 3 usage or configuration error
+Exit codes: 0 pass, 1 violation, 2 inconclusive or internal error, 3 usage or configuration error
 
 Only test systems that you are authorised to test: twicefold really sends the requests.
 [exit code 0]

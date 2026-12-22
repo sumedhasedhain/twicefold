@@ -4,16 +4,16 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BUGS } from "../examples/buggy-server.ts";
 import { correct } from "../examples/correct-server.ts";
 import { createShopServer } from "../examples/shop.ts";
 import type { Report } from "../src/report.ts";
-import { shopConfigFor } from "./helpers.ts";
+import { openSockets } from "../src/http.ts";
+import { explain, run, shopConfigFor, withServerOn } from "./helpers.ts";
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 let dir: string;
@@ -42,15 +42,31 @@ function config(raw: object): string {
   return path;
 }
 
-async function listening(server: Server, body: (port: number) => Promise<void>) {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    await body((server.address() as AddressInfo).port);
-  } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
+const PORT = 4107;
+const listening = (server: Server, body: (port: number) => Promise<void>) =>
+  withServerOn(PORT, server, () => body(PORT));
+
+// First, because the child processes of the other tests would blur the list of open handles.
+test("100 consecutive runs against the correct server pass and leak nothing", async () => {
+  const server = createShopServer(correct("conflict"));
+  await withServerOn(PORT, server, async () => {
+    const before = process.getActiveResourcesInfo().sort();
+    for (let i = 1; i <= 100; i++) {
+      const results = await run(shopConfigFor(PORT));
+      assert.ok(
+        results.length === 6 && results.every((r) => r.verdict === "pass"),
+        `run ${i}: ${explain(results)}`,
+      );
+      assert.equal(openSockets.size, 0, `run ${i} left a client socket open`);
+    }
+    // The server's side of the last connection needs a moment to close. A leak would not go away.
+    const resources = () => process.getActiveResourcesInfo().sort();
+    for (let i = 0; i < 40 && resources().length > before.length; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.deepEqual(resources(), before, "a socket, timer or handle is left");
+  });
+});
 
 test("exit 0 and a text report for a correct server", () =>
   listening(createShopServer(correct("conflict")), async (port) => {
@@ -163,26 +179,103 @@ test("credentials never reach any report, even when the server echoes them", () 
 });
 
 test("proxy settings of the environment are not used", () => {
+  const server = createShopServer(correct("wait"));
   let proxied = 0;
-  const proxy = createServer((_req, res) => {
-    proxied++;
-    res.end("{}");
+  server.prependListener("request", (req) => {
+    // A client asks a proxy for the absolute URL, and a server only for the path.
+    if (!req.url!.startsWith("/")) proxied++;
   });
-  return listening(proxy, (proxyPort) =>
-    listening(createShopServer(correct("wait")), async (port) => {
-      const address = `http://127.0.0.1:${proxyPort}`;
-      const { code } = await twicefold([config(shopConfigFor(port)), "--scenario", "sequential"], {
-        HTTP_PROXY: address,
-        http_proxy: address,
-        NO_PROXY: "",
-        no_proxy: "",
-        NODE_USE_ENV_PROXY: "1",
-      });
-      assert.equal(code, 0);
-      assert.equal(proxied, 0);
-    }),
-  );
+  return listening(server, async (port) => {
+    const address = `http://127.0.0.1:${port}`;
+    const { code } = await twicefold([config(shopConfigFor(port)), "--scenario", "sequential"], {
+      HTTP_PROXY: address,
+      http_proxy: address,
+      NO_PROXY: "",
+      no_proxy: "",
+      NODE_USE_ENV_PROXY: "1",
+    });
+    assert.equal(code, 0);
+    assert.equal(proxied, 0);
+  });
 });
+
+test("secrets stay hidden in nested values, in paths, in numbers and in the target", () => {
+  let n = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    const token = String(req.headers.authorization).replace("Bearer ", "");
+    n++;
+    res.end(
+      JSON.stringify({
+        tokens: [`opaque${n}`],
+        session: { id: `sess-opaque-${n}`, deep: [{ x: `inner${n}` }] },
+        byKey: { [token]: n },
+        n: n % 2 ? 0 : 90210777,
+      }),
+    );
+  });
+  return listening(server, async (port) => {
+    const token = "tok/AbC+123~xyz=";
+    const path = config({
+      request: {
+        url: `http://127.0.0.1:${port}/hooks/90210777`,
+        headers: { Authorization: "Bearer ${TWICEFOLD_TOKEN}", "X-Pin": "${TWICEFOLD_PIN}" },
+      },
+    });
+    const files = [join(dir, "s.json"), join(dir, "s.xml")];
+    const { code, stdout } = await twicefold(
+      [path, "--scenario", "sequential", "--json", files[0]!, "--junit", files[1]!],
+      { TWICEFOLD_TOKEN: token, TWICEFOLD_PIN: "90210777" },
+    );
+    assert.equal(code, 1);
+    for (const out of [stdout, ...files.map((f) => readFileSync(f, "utf8"))]) {
+      assert.doesNotMatch(out, /opaque|inner\d|AbC|90210777/);
+      // The place of the difference stays visible.
+      assert.match(out, /\/tokens\/0/);
+    }
+    assert.match(stdout, /\/byKey\/\[redacted\]/);
+    assert.match(stdout, /\/hooks\/\[redacted\]/);
+  });
+});
+
+test("a secret that equals a word of the report changes neither verdict nor exit code", async () => {
+  for (const [bug, word, expected] of [
+    ["no-keys", "violation", 1],
+    [undefined, "pass", 0],
+  ] as const) {
+    const server = createShopServer(bug ? BUGS[bug]!() : correct("conflict"));
+    await listening(server, async (port) => {
+      const base = shopConfigFor(port);
+      const raw = {
+        ...base,
+        request: { ...base.request, headers: { Authorization: `Bearer ${word}` } },
+      };
+      const { code, stdout } = await twicefold([config(raw), "--json", "-"]);
+      assert.equal(code, expected);
+      const report = JSON.parse(stdout) as Report;
+      assert.equal(report.verdict, word);
+      assert.ok(report.summary[word] >= 1);
+    });
+  }
+});
+
+test("a crash is never reported as a violation", () =>
+  listening(createShopServer(correct("wait")), async (port) => {
+    // A module loaded first plants an error in a place where the tool cannot expect it.
+    const plants = {
+      "during a scenario": "structuredClone = () => { throw new RangeError('planted'); };",
+      "outside any promise": "setTimeout(() => { throw new RangeError('planted'); }, 300);",
+    };
+    for (const [where, code] of Object.entries(plants)) {
+      const planted = join(dir, "planted.mjs");
+      writeFileSync(planted, code);
+      const result = await twicefold([config(shopConfigFor(port))], {
+        NODE_OPTIONS: `--import ${pathToFileURL(planted).href}`,
+      });
+      assert.equal(result.code, 2, where);
+      assert.match(result.stderr, /^twicefold: internal error, no verdict: RangeError: planted\n$/);
+    }
+  }));
 
 test("HTTPS works, and a certificate that is not trusted is refused", async () => {
   // Made for this run, so that no private key is stored in the repository.

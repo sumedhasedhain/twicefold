@@ -32,7 +32,7 @@ A second valid body, for `different-body`. It must succeed with a key of its own
 
 ## `failingRequest`
 
-`headers` and/or `body` that make the server answer with an error, for `after-error`. Headers are added to those of `request`; a body replaces it. The best choice is a fault that strikes after the key was stored and that is gone at the second attempt, such as a test hook in your server or a provider sandbox.
+`headers` and/or `body` that make the server answer with an error, for `after-error`. Headers are added to those of `request`; a body replaces it. The best choice is a fault that strikes after the key was stored and that is gone at the second attempt. If you give both a body and headers, twicefold measures the effect of that body without the headers first. With only a body, a changed state usually stays inconclusive. Good causes are a test hook in your server or a provider sandbox.
 
 ## `probe`
 

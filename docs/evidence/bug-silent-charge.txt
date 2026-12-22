@@ -8,32 +8,39 @@ VIOLATION     Sequential replay
               first request: 201
               replay: 201
               state-changed: State changed after the replay: the operation had an effect again.
-                state /charges/3: (absent) -> {"id":"ch_5dc9e3c6-d4b8-465e-a4a7-78e3c021b7d8","account":"demo-72a65cb0-5416-4eab-8eeb-531314e6496d","amount":500}
+                state /charges/3: (absent) -> {"id":"ch_9b806723-3df4-47e7-93fd-b795f6430a3f","account":"demo-f2d8b382-9171-4aab-8db0-b6c21b501d03","amount":500}
                 state /total: 1500 -> 2000
 VIOLATION     Concurrent duplicates
               round 1: 8 duplicates: 1 × 201, 7 × 409
               later replay: 201
               duplicate-effect: 8 concurrent duplicates and one later replay changed state more than one operation does.
-                state /charges/4: (absent) -> {"id":"ch_c58859ff-5f62-4d3d-8f73-0e0c469d0801","account":"demo-56e0a246-2537-4a00-8c18-7e0852ac835a","amount":500}
-                state /charges/5: (absent) -> {"id":"ch_e8232f70-0149-4feb-8646-977d4ec26318","account":"demo-56e0a246-2537-4a00-8c18-7e0852ac835a","amount":500}
+                state /charges/4: (absent) -> {"id":"ch_385fd576-089b-4306-816b-9440f8bc0685","account":"demo-4610c8d2-f1ee-42c0-b0d0-5b0ae2d712d9","amount":500}
+                state /charges/5: (absent) -> {"id":"ch_8311736a-ef00-467b-b23a-9ed1daa6c8a9","account":"demo-4610c8d2-f1ee-42c0-b0d0-5b0ae2d712d9","amount":500}
                 state /total: 2000 -> 3000
-PASS          Same key, different body
+VIOLATION     Same key, different body
+              alternate body, own key: 201
+              first request: 201
+              same key, alternate body: 422
+              replay of the original: 201
+              state-changed: State changed after the replay of the original: the operation had an effect again.
+                state /charges/8: (absent) -> {"id":"ch_3d14ad0b-5af9-405b-96b9-c31210e3c5eb","account":"demo-df16c06e-5b51-4b06-9d01-85a5382a98eb","amount":500}
+                state /total: 4200 -> 4700
 VIOLATION     Key reuse after an error
               failing request: 503
               identical retry: 201
               replay of the success: 201
-              state-changed: State changed after the replay after the successful retry: the operation had an effect again.
-                state /charges/9: (absent) -> {"id":"ch_44bbf8eb-18e5-412f-9d39-2c8ae0683bda","account":"demo-d43ffc6e-7240-4a4f-a308-c75d8f6e4cb9","amount":500}
-                state /total: 4700 -> 5200
+              state-changed: State changed after the replay of the successful retry: the operation had an effect again.
+                state /charges/10: (absent) -> {"id":"ch_cc670956-6de6-49e9-918e-87013484bece","account":"demo-fde5aab7-8361-444b-8ffa-8317ad5df776","amount":500}
+                state /total: 5200 -> 5700
               note: The retry was executed and succeeded.
 VIOLATION     Replay after a client disconnect
               first request: disconnected on purpose
               retry: 201
               second retry: 201
               state-changed: State changed after the retry after a disconnect: the operation had an effect again.
-                state /charges/11: (absent) -> {"id":"ch_269e3c97-68f5-45fb-98e2-e8e5626b0572","account":"demo-4774499c-1b16-4211-9962-12bc51bfb994","amount":500}
-                state /total: 5700 -> 6200
+                state /charges/12: (absent) -> {"id":"ch_a76d187b-a36d-40b9-b156-e0983fea5750","account":"demo-7f11800e-aa59-40a4-97e6-2cf80221eefa","amount":500}
+                state /total: 6200 -> 6700
 PASS          Missing key
 
-VIOLATION: 2 passed, 4 violated, 0 inconclusive, 0 skipped
+VIOLATION: 1 passed, 5 violated, 0 inconclusive, 0 skipped
 [exit code 1]

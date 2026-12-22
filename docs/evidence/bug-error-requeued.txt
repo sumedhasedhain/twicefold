@@ -1,0 +1,22 @@
+$ node examples/buggy-server.ts --bug error-requeued &
+$ node dist/cli.js examples/shop.config.json
+twicefold 0.1.0  demo shop  POST http://127.0.0.1:4107/charges
+
+PASS          Sequential replay
+PASS          Concurrent duplicates
+              note: 8 duplicates were in flight together in 3 of 3 rounds.
+PASS          Same key, different body
+VIOLATION     Key reuse after an error
+              failing request: 503
+              identical retry: 201
+              replay of the success: 201
+              duplicate-effect: The failed attempt and its retries together changed state more than one operation does.
+                state /charges/8: (absent) -> {"id":"ch_36bdc833-2982-48db-a6ab-05ed998ae9b2","account":"demo-e4f75457-b9a6-409f-b452-4796e04550af","amount":500}
+                state /charges/9: (absent) -> {"id":"ch_113843bd-848e-434e-8be3-6f9ce403e42f","account":"demo-e4f75457-b9a6-409f-b452-4796e04550af","amount":500}
+                state /total: 4200 -> 5200
+              note: The retry was executed and succeeded.
+PASS          Replay after a client disconnect
+PASS          Missing key
+
+VIOLATION: 5 passed, 1 violated, 0 inconclusive, 0 skipped
+[exit code 1]

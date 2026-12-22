@@ -4,9 +4,8 @@ import { parseArgs } from "node:util";
 import { LIMITS, loadConfig, SCENARIOS, type ScenarioId } from "./config.ts";
 import { UsageError } from "./errors.ts";
 import { createGuard } from "./guard.ts";
-import type { Json } from "./json.ts";
 import { createRedactor } from "./redact.ts";
-import { createReport, exitCode, toJson, toJunit, toText, type Report } from "./report.ts";
+import { createReport, exitCode, redactReport, toJson, toJunit, toText } from "./report.ts";
 import { missingSetting, runScenarios } from "./scenarios.ts";
 
 const HELP = `Usage: twicefold <config.json> [options]
@@ -22,7 +21,7 @@ Options:
   -h, --help           Show this help
   -v, --version        Show the version
 
-Exit codes: 0 pass, 1 violation, 2 inconclusive, 3 usage or configuration error
+Exit codes: 0 pass, 1 violation, 2 inconclusive or internal error, 3 usage or configuration error
 
 Only test systems that you are authorised to test: twicefold really sends the requests.
 `;
@@ -79,8 +78,7 @@ async function main(args: string[]): Promise<number> {
   const scenarios = await runScenarios({ config, request, probe, redact }, ids);
   // The query is left out because it often carries credentials.
   const target = `${config.request.method} ${request.url.origin}${request.url.pathname}`;
-  const raw = createReport(version, config.name, target, scenarios);
-  const report = redact(raw as unknown as Json) as unknown as Report;
+  const report = redactReport(createReport(version, config.name, target, scenarios), redact);
 
   if (values.json !== "-" && values.junit !== "-") process.stdout.write(toText(report));
   if (values.json !== undefined) write(values.json, toJson(report));
@@ -119,6 +117,14 @@ function write(path: string, content: string) {
     throw new UsageError(`Cannot write "${path}": ${(error as Error).message}`);
   }
 }
+
+// Node ends with 1 after an unexpected error, and 1 means a proven violation here.
+process.on("uncaughtException", (error) => {
+  process.stderr.write(
+    `twicefold: internal error, no verdict: ${error.name}: ${error.message}\n`,
+    () => process.exit(2),
+  );
+});
 
 try {
   // Not process.exit(): a leaked socket or timer would then show as a hanging process.

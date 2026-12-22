@@ -1,27 +1,27 @@
 $ node examples/buggy-server.ts --bug race &
 $ node dist/cli.js examples/shop.config.json --junit -
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites tests="6" failures="1" errors="0" skipped="0" time="0.306">
-  <testsuite name="demo shop" tests="6" failures="1" errors="0" skipped="0" time="0.306">
-    <testcase name="Sequential replay" classname="twicefold.sequential" time="0.086"/>
-    <testcase name="Concurrent duplicates" classname="twicefold.concurrent" time="0.105">
+<testsuites tests="6" failures="1" errors="0" skipped="0" time="1.415">
+  <testsuite name="demo shop" tests="6" failures="1" errors="0" skipped="0" time="1.415">
+    <testcase name="Sequential replay" classname="twicefold.sequential" time="1.194"/>
+    <testcase name="Concurrent duplicates" classname="twicefold.concurrent" time="0.106">
       <failure type="different-result,duplicate-effect" message="The answers differ between two concurrent duplicates. If a listed field may change, add it to compare.ignoreBody or set expect.replay to &quot;success&quot;. 8 concurrent duplicates and one later replay changed state more than one operation does.">round 1: 8 duplicates: 8 × 201
 later replay: 201
-body /id: &quot;ch_e361539d-741f-4a8b-852e-286580336d55&quot; -&gt; &quot;ch_ea2df136-b8d6-41e2-82a7-240aba6fd7e6&quot;
-state /charges/3: (absent) -&gt; {&quot;id&quot;:&quot;ch_e361539d-741f-4a8b-852e-286580336d55&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/4: (absent) -&gt; {&quot;id&quot;:&quot;ch_ea2df136-b8d6-41e2-82a7-240aba6fd7e6&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/5: (absent) -&gt; {&quot;id&quot;:&quot;ch_4db059d9-748b-4569-abec-65f775a8eaac&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/6: (absent) -&gt; {&quot;id&quot;:&quot;ch_ca5c6f15-a017-4da8-8796-568ff667df09&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/7: (absent) -&gt; {&quot;id&quot;:&quot;ch_8b339021-6fe7-4292-9338-2919205f0580&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/8: (absent) -&gt; {&quot;id&quot;:&quot;ch_443bb4e2-4078-44fd-9779-ce66769009c8&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/9: (absent) -&gt; {&quot;id&quot;:&quot;ch_500f64ac-7cea-456d-be38-3b65173bdafb&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
-state /charges/10: (absent) -&gt; {&quot;id&quot;:&quot;ch_505fc38a-b458-45dd-b16a-b716e67c6384&quot;,&quot;account&quot;:&quot;demo-79c111cd-7f5c-4da9-8300-3c09f46c9b78&quot;,&quot;amount&quot;:500}
+body /id: &quot;ch_f5beabcf-7e77-41ff-957c-14bd44ff9a2c&quot; -&gt; &quot;ch_daf309ad-5dd9-429d-9d54-bb03fce0ea6e&quot;
+state /charges/3: (absent) -&gt; {&quot;id&quot;:&quot;ch_f5beabcf-7e77-41ff-957c-14bd44ff9a2c&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/4: (absent) -&gt; {&quot;id&quot;:&quot;ch_daf309ad-5dd9-429d-9d54-bb03fce0ea6e&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/5: (absent) -&gt; {&quot;id&quot;:&quot;ch_dfa666c3-b511-4bb9-9689-3f66338d5c36&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/6: (absent) -&gt; {&quot;id&quot;:&quot;ch_fb8f9247-7a47-40eb-845d-a99ba16f30ed&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/7: (absent) -&gt; {&quot;id&quot;:&quot;ch_b6551aa8-c584-4fdf-a641-f2c5d9482c81&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/8: (absent) -&gt; {&quot;id&quot;:&quot;ch_a83041c5-e6c8-4129-9b31-2b07ba807b4a&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/9: (absent) -&gt; {&quot;id&quot;:&quot;ch_177de05f-0368-442b-aca3-470b97760df9&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
+state /charges/10: (absent) -&gt; {&quot;id&quot;:&quot;ch_db32b5ff-a6a4-4a96-a1af-dc66a95baf66&quot;,&quot;account&quot;:&quot;demo-65be59a9-1f79-43ed-ae8d-c6a137998ec4&quot;,&quot;amount&quot;:500}
 state /total: 1500 -&gt; 5500</failure>
     </testcase>
-    <testcase name="Same key, different body" classname="twicefold.different-body" time="0.033"/>
-    <testcase name="Key reuse after an error" classname="twicefold.after-error" time="0.033"/>
+    <testcase name="Same key, different body" classname="twicefold.different-body" time="0.036"/>
+    <testcase name="Key reuse after an error" classname="twicefold.after-error" time="0.028"/>
     <testcase name="Replay after a client disconnect" classname="twicefold.disconnect" time="0.047"/>
-    <testcase name="Missing key" classname="twicefold.missing-key" time="0.002"/>
+    <testcase name="Missing key" classname="twicefold.missing-key" time="0.004"/>
   </testsuite>
 </testsuites>
 [exit code 1]

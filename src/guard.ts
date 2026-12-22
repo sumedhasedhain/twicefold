@@ -31,6 +31,13 @@ neverByName.addAddress("::", "ipv6");
 neverByName.addAddress("fd00:ec2::254", "ipv6");
 neverByName.addSubnet("fe80::", 10, "ipv6");
 neverByName.addSubnet("ff00::", 8, "ipv6");
+// The same IPv4 ranges written as NAT64 (RFC 6052) and 6to4 (RFC 3056) addresses.
+neverByName.addSubnet("64:ff9b::a9fe:0", 112, "ipv6");
+neverByName.addSubnet("64:ff9b::", 104, "ipv6");
+neverByName.addSubnet("64:ff9b::e000:0", 99, "ipv6");
+neverByName.addSubnet("2002:a9fe::", 32, "ipv6");
+neverByName.addSubnet("2002::", 24, "ipv6");
+neverByName.addSubnet("2002:e000::", 19, "ipv6");
 
 const inList = (list: BlockList, a: Address) =>
   list.check(a.address, a.family === 6 ? "ipv6" : "ipv4");

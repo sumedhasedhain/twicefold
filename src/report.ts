@@ -1,3 +1,4 @@
+import type { Redact } from "./redact.ts";
 import type { ScenarioResult, Verdict } from "./scenarios.ts";
 
 /** The draft whose recommendations the scenarios follow. */
@@ -35,6 +36,25 @@ export function createReport(
         ? "inconclusive"
         : "pass";
   return { tool: "twicefold", version, draft: DRAFT, name, target, verdict, summary, scenarios };
+}
+
+/**
+ * Redacts the free text only. Verdicts, counts and codes are our own words: a secret that happens
+ * to equal one of them must not change them. The differences were redacted when they were made.
+ */
+export function redactReport(report: Report, redact: Redact): Report {
+  const text = (value: string) => redact(value) as string;
+  return {
+    ...report,
+    name: text(report.name),
+    target: text(report.target),
+    scenarios: report.scenarios.map((s) => ({
+      ...s,
+      reasons: s.reasons.map((r) => ({ ...r, message: text(r.message) })),
+      notes: s.notes.map(text),
+      exchanges: s.exchanges.map((e) => ({ ...e, result: text(e.result) })),
+    })),
+  };
 }
 
 export const exitCode = (report: Report): number =>

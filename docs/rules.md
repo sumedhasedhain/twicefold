@@ -1,6 +1,6 @@
 # Rules and sources
 
-The main source is [draft-ietf-httpapi-idempotency-key-header-09](https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-09.txt) of 21 November 2026, read on 22 December 2026. It is an active working group Internet-Draft, not an RFC. It expires on 25 May 2027 and may change. All its rules used here are SHOULD or MAY, so a violation reported by twicefold is a contradiction to idempotency or to your `expect` settings, not automatically to the draft.
+The main source is [draft-ietf-httpapi-idempotency-key-header-09](https://www.ietf.org/archive/id/draft-ietf-httpapi-idempotency-key-header-09.txt) of 21 November 2026, read on 22 December 2026. It is an active working group Internet-Draft, not an RFC. It expires on 25 May 2027 and may change. What it asks of servers in the sections used here is SHOULD or MAY, so a violation reported by twicefold is a contradiction to idempotency or to your `expect` settings, not automatically to the draft. The MUST rules in the table concern the client. One of them, that a key "MUST NOT be reused with another request with a different request payload" (section 2.2), is broken by the `different-body` scenario on purpose, to see how the server handles such a client.
 
 | Rule in twicefold                                                      | Source                                                                                                 |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -27,3 +27,4 @@ These are choices of this tool, not rules from a standard:
 - 401, 403, 404, 405, 408, 425, 429, 3xx and 5xx in reply to a duplicate are inconclusive, because they say something about access, load or health.
 - Any other 4xx than 422 for a different body, or than 400 for a missing key, passes with a note.
 - An effect counts as "more than one operation" when at least one number, list length or key count moved further in the same direction than it does for one operation.
+- After an error the rule is stricter, because a server may record failed attempts: everything that one operation moves must have moved too far, and the new entries must look like those of a successful operation. Otherwise the scenario is inconclusive.

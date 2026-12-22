@@ -8,7 +8,7 @@ PASS          Concurrent duplicates
 PASS          Same key, different body
 VIOLATION     Key reuse after an error
               failing request: 503
-              identical retry (attempt 14): 409
+              identical retry (attempt 15): 409
               key-stuck: The first attempt ended with 503, but the key still gets 409 after 2000 ms. No retry can succeed.
 PASS          Replay after a client disconnect
 PASS          Missing key

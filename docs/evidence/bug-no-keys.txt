@@ -9,44 +9,47 @@ VIOLATION     Sequential replay
               replay: 201
               state-changed: State changed after the replay: the operation had an effect again.
               different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
-                state /charges/3: (absent) -> {"id":"ch_9e811618-d38f-4b7f-8c13-82c27439352e","account":"demo-3fdf0c9d-9bf1-4855-ae1d-ea30008f62eb","amount":500}
+                state /charges/3: (absent) -> {"id":"ch_bb0903d1-7d1c-4f2b-ae3b-196d94185f0e","account":"demo-a16c08eb-4eba-4331-8681-90638815f44a","amount":500}
                 state /total: 1500 -> 2000
-                body /id: "ch_3d0b7cb6-939e-4e92-b581-9c31a39b3f00" -> "ch_9e811618-d38f-4b7f-8c13-82c27439352e"
+                body /id: "ch_9de3d825-3e18-4245-8d06-53f181b9e3ea" -> "ch_bb0903d1-7d1c-4f2b-ae3b-196d94185f0e"
 VIOLATION     Concurrent duplicates
               round 1: 8 duplicates: 8 × 201
               later replay: 201
               different-result: The answers differ between two concurrent duplicates. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
               duplicate-effect: 8 concurrent duplicates and one later replay changed state more than one operation does.
-                body /id: "ch_75e65a34-bc74-456e-89e7-91052aaee62a" -> "ch_e9264653-4737-4583-986a-d7825cc8b3e4"
-                state /charges/4: (absent) -> {"id":"ch_75e65a34-bc74-456e-89e7-91052aaee62a","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/5: (absent) -> {"id":"ch_e9264653-4737-4583-986a-d7825cc8b3e4","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/6: (absent) -> {"id":"ch_82245ae6-0423-4853-b34d-6813f6c81bff","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/7: (absent) -> {"id":"ch_dcb56190-5bd6-4b96-aa70-a14d26d5445e","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/8: (absent) -> {"id":"ch_445ed66e-31c2-4c06-af1f-e3fa9c79350e","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/9: (absent) -> {"id":"ch_7cca89cb-f76b-48e6-83c1-742db4bffd27","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/10: (absent) -> {"id":"ch_4ae1e8b9-ff14-4a15-b2e4-e1a893fe265f","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/11: (absent) -> {"id":"ch_7f4dd5e9-7461-4b8b-8ad3-ac3f2916cb59","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
-                state /charges/12: (absent) -> {"id":"ch_52a736c3-6c53-43ab-8bae-b201e76d08ff","account":"demo-13e8ec6f-fa74-4bb3-be66-e91dc44c4415","amount":500}
+                body /id: "ch_4acc228d-d7c5-4066-9ca3-a24d27de4367" -> "ch_cd71a5c5-fb4a-43b2-9315-eb8e40430b9f"
+                state /charges/4: (absent) -> {"id":"ch_4acc228d-d7c5-4066-9ca3-a24d27de4367","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/5: (absent) -> {"id":"ch_cd71a5c5-fb4a-43b2-9315-eb8e40430b9f","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/6: (absent) -> {"id":"ch_040b12ad-d0e8-4e41-aa98-4dee7321380c","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/7: (absent) -> {"id":"ch_e8ec20d7-58d6-4861-ad26-e3280331f6c3","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/8: (absent) -> {"id":"ch_ce387dfe-b182-47bf-85bc-5b02dcce8f94","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/9: (absent) -> {"id":"ch_0ce49f20-c470-465e-a099-2129e4b006d5","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/10: (absent) -> {"id":"ch_547f3ab4-9b35-4651-ae8e-85c2116ca239","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/11: (absent) -> {"id":"ch_98f55043-c619-43c1-ad67-840a2a56b63e","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
+                state /charges/12: (absent) -> {"id":"ch_f375a1e7-5ce3-4062-9ed0-09094a728895","account":"demo-da15bb58-b9d9-442f-a1e6-dc96589327b3","amount":500}
                 state /total: 2000 -> 6500
 VIOLATION     Same key, different body
               alternate body, own key: 201
               first request: 201
               same key, alternate body: 201
+              replay of the original: 201
               state-changed: State changed after the request with a different body: the operation had an effect again.
               different-body-accepted: The server answered 201 to a used key with a different body; expect.differentBody asks for a rejection.
-                state /charges/15: (absent) -> {"id":"ch_78b77aa2-6908-43bb-a98f-b922ba6ecbcd","account":"demo-e8c7c33a-628a-4ecf-99f4-1ce364f46cd0","amount":700}
+              different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
+                state /charges/15: (absent) -> {"id":"ch_61645f13-9de1-44dd-a193-96f21fc473d8","account":"demo-8fc88f38-65cb-4a00-9d63-3923f150bc48","amount":700}
                 state /total: 7700 -> 8400
-                body /id: "ch_7575786f-fd7b-419f-aba3-7a30ef17e9fa" -> "ch_78b77aa2-6908-43bb-a98f-b922ba6ecbcd"
+                body /id: "ch_ca256c34-b898-4e48-a878-11f203ec9eb5" -> "ch_61645f13-9de1-44dd-a193-96f21fc473d8"
                 body /amount: 500 -> 700
+                body /id: "ch_ca256c34-b898-4e48-a878-11f203ec9eb5" -> "ch_9d98bc1d-ce4a-4f2d-a27e-78bf7b74617e"
 VIOLATION     Key reuse after an error
               failing request: 503
               identical retry: 201
               replay of the success: 201
-              state-changed: State changed after the replay after the successful retry: the operation had an effect again.
+              state-changed: State changed after the replay of the successful retry: the operation had an effect again.
               different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
-                state /charges/17: (absent) -> {"id":"ch_b5f5436b-aa28-44b2-9982-e9754fed634b","account":"demo-34d05011-c08e-4fa1-9019-1ed0b5a704d2","amount":500}
-                state /total: 8900 -> 9400
-                body /id: "ch_202bfd93-fa3e-4aa4-9ee7-6a548d7c5c8e" -> "ch_b5f5436b-aa28-44b2-9982-e9754fed634b"
+                state /charges/18: (absent) -> {"id":"ch_49c57ce9-352a-4abb-ba16-a226d7428cd3","account":"demo-9a6c89aa-18ba-4f45-a7c5-78bd3528d526","amount":500}
+                state /total: 9400 -> 9900
+                body /id: "ch_4cf2a156-1829-46a2-bae1-94bef26d9b0a" -> "ch_49c57ce9-352a-4abb-ba16-a226d7428cd3"
               note: The retry was executed and succeeded.
 VIOLATION     Replay after a client disconnect
               first request: disconnected on purpose
@@ -54,9 +57,9 @@ VIOLATION     Replay after a client disconnect
               second retry: 201
               state-changed: State changed after the retry after a disconnect: the operation had an effect again.
               different-result: The answers differ between the original and the replay. If a listed field may change, add it to compare.ignoreBody or set expect.replay to "success".
-                state /charges/19: (absent) -> {"id":"ch_4f9fe9fe-fa66-410b-9bb0-1987324dbc0f","account":"demo-78ce7cbf-f438-4929-bef1-37db4d5b4bf0","amount":500}
-                state /total: 9900 -> 10400
-                body /id: "ch_4f9fe9fe-fa66-410b-9bb0-1987324dbc0f" -> "ch_9149af35-5de6-411e-a193-f37eea362916"
+                state /charges/20: (absent) -> {"id":"ch_82cd470f-8559-4c17-a941-ccb2a0c69454","account":"demo-6acd75ab-87df-4c7c-a46f-c4d191172585","amount":500}
+                state /total: 10400 -> 10900
+                body /id: "ch_82cd470f-8559-4c17-a941-ccb2a0c69454" -> "ch_de5ff5a8-8935-44b0-87cf-5eca23047576"
 VIOLATION     Missing key
               request without a key: 201
               missing-key-accepted: The server executed a request without a key (201); expect.missingKey asks for a rejection.

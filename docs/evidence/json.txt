@@ -46,10 +46,14 @@ $ node dist/cli.js examples/shop.config.json --scenario different-body --json -
         {
           "label": "same key, alternate body",
           "result": "201"
+        },
+        {
+          "label": "replay of the original",
+          "result": "201"
         }
       ],
       "differences": [],
-      "durationMs": 103
+      "durationMs": 1214
     }
   ]
 }

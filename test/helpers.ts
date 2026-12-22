@@ -4,15 +4,30 @@ import { createGuard } from "../src/guard.ts";
 import { createRedactor } from "../src/redact.ts";
 import { runScenarios, type ScenarioResult } from "../src/scenarios.ts";
 
+/** Another checkout may be using the port for a moment, so a busy port is tried again. */
+async function listen(server: Server, port: number) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, "127.0.0.1", () => {
+          server.off("error", reject);
+          resolve();
+        });
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE" || attempt === 60) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+}
+
 export async function withServerOn<T>(
   port: number,
   server: Server,
   body: () => Promise<T>,
 ): Promise<T> {
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(port, "127.0.0.1", resolve);
-  });
+  await listen(server, port);
   try {
     return await body();
   } finally {
@@ -36,6 +51,8 @@ export const shopConfigFor = (port: number) => ({
 export async function run(
   raw: object,
   ids: ScenarioId[] = [...SCENARIOS],
+  // The real tool watches for a clock in the state for a second; most tests need not wait.
+  watchMs: number | null = 25,
 ): Promise<ScenarioResult[]> {
   const config = parseConfig(raw);
   const guard = createGuard([]);
@@ -45,6 +62,7 @@ export async function run(
       request: await guard(config.request.url),
       probe: config.probe && (await guard(config.probe.url)),
       redact: createRedactor(config.secrets),
+      ...(watchMs === null ? {} : { watchMs }),
     },
     ids,
   );

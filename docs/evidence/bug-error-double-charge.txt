@@ -10,9 +10,10 @@ VIOLATION     Key reuse after an error
               failing request: 503
               identical retry: 201
               replay of the success: 201
-              duplicate-effect: The request that got 503 changed state, and its retry changed state again.
-                state /charges/9: (absent) -> {"id":"ch_324b63b8-0f42-4fda-a3ef-d7b8710f41e9","account":"demo-2486fcb6-7b8a-4d21-8376-22a45a763943","amount":500}
-                state /total: 4700 -> 5200
+              duplicate-effect: The failed attempt and its retries together changed state more than one operation does.
+                state /charges/8: (absent) -> {"id":"ch_9ed49b4a-283e-47c4-8950-b81aef1b0d94","account":"demo-ff70cc8f-a81e-47aa-bd51-5fe5b9e3d894","amount":500}
+                state /charges/9: (absent) -> {"id":"ch_083b0cb2-15e3-4b94-b233-7097fb38429e","account":"demo-ff70cc8f-a81e-47aa-bd51-5fe5b9e3d894","amount":500}
+                state /total: 4200 -> 5200
               note: The retry was executed and succeeded.
 PASS          Replay after a client disconnect
 PASS          Missing key

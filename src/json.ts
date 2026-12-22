@@ -1,8 +1,51 @@
+import { Inconclusive } from "./errors.ts";
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
 
 export const isObject = (v: unknown): v is JsonObject =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+const MAX_DEPTH = 500;
+
+/**
+ * Parses JSON from a server; undefined means that it is not JSON. A number that JavaScript would
+ * round, such as a 64-bit id, is kept as the text of the number, so that two ids stay different.
+ */
+export function parseJson(text: string): Json | undefined {
+  try {
+    JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  // Everything after this walks the value recursively.
+  if (depth(text) > MAX_DEPTH) {
+    throw new Inconclusive(`An answer has JSON nested more than ${MAX_DEPTH} levels deep.`);
+  }
+  // TypeScript does not know the third argument yet (it is part of ES2026).
+  const exact = (_key: string, value: unknown, context?: { source?: string }) =>
+    typeof value === "number" && digits(String(value)) !== digits(context!.source!)
+      ? context!.source
+      : value;
+  return JSON.parse(text, exact) as Json;
+}
+
+/** The significant digits of a number: "1.0", "1" and "1e3" have the same. */
+const digits = (source: string) =>
+  source
+    .replace(/e.*$/i, "")
+    .replace(/[-.]/g, "")
+    .replace(/^0+|0+$/g, "");
+
+function depth(validJson: string): number {
+  let open = 0;
+  let deepest = 0;
+  for (const [token] of validJson.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{}]/g)) {
+    if (token === "[" || token === "{") deepest = Math.max(deepest, ++open);
+    else if (token === "]" || token === "}") open--;
+  }
+  return deepest;
+}
 
 /** Splits an RFC 6901 JSON Pointer into unescaped reference tokens. */
 export function parsePointer(pointer: string): string[] {
@@ -16,7 +59,7 @@ export function parsePointer(pointer: string): string[] {
     .map((t) => t.replaceAll("~1", "/").replaceAll("~0", "~"));
 }
 
-const escapeToken = (t: string) => t.replaceAll("~", "~0").replaceAll("/", "~1");
+export const escapeToken = (t: string) => t.replaceAll("~", "~0").replaceAll("/", "~1");
 
 export function getPointer(value: Json, pointer: string): Json | undefined {
   let current: Json | undefined = value;
@@ -123,4 +166,57 @@ export function compareEffects(
     result = "different";
   }
   return result;
+}
+
+/** Whether every quantity that one operation moves has moved further than that. */
+export function allMore(one: Map<string, number>, seen: Map<string, number>): boolean {
+  return [...one.keys()].every((key) => {
+    const only = (e: Map<string, number>) => new Map([[key, e.get(key) ?? 0]]);
+    return compareEffects(only(one), only(seen)) === "more";
+  });
+}
+
+/** The entries that lists and maps gained, for each growing container named in `effects`. */
+export function addedEntries(
+  effects: Map<string, number>,
+  before: Json,
+  after: Json,
+): Map<string, Json[]> {
+  const out = new Map<string, Json[]>();
+  for (const key of effects.keys()) {
+    const pointer = /^(.*)\/#(?:length|size)$/s.exec(key)?.[1];
+    if (pointer === undefined) continue;
+    const old = getPointer(before, pointer);
+    const now = getPointer(after, pointer);
+    if (Array.isArray(old) && Array.isArray(now)) {
+      const known = new Set(old.map((entry) => JSON.stringify(entry)));
+      out.set(
+        key,
+        now.filter((entry) => !known.has(JSON.stringify(entry))),
+      );
+    } else if (isObject(old) && isObject(now)) {
+      out.set(
+        key,
+        Object.keys(now)
+          .filter((name) => !Object.hasOwn(old, name))
+          .map((name) => now[name]!),
+      );
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether an entry differs from the examples in a field that is the same in all of them, such as
+ * status "failed" where ordinary entries have "succeeded".
+ */
+export function isOtherKind(examples: Json[], entry: Json): boolean {
+  const [model, ...others] = examples;
+  if (model === undefined) return false;
+  if (!isObject(model) || !isObject(entry)) return isObject(model) !== isObject(entry);
+  return Object.keys(model).some(
+    (field) =>
+      others.every((o) => isObject(o) && diff(own(o, field), model[field]).length === 0) &&
+      diff(own(entry, field), model[field]).length > 0,
+  );
 }

@@ -21,9 +21,11 @@ The client cannot see inside the server. That the technique works is shown with 
 
 ## From observations to a verdict
 
-1. **Calibration.** Two ordinary operations with new keys. If they fail, if the probe does not show them, or if the state changes while nothing is sent, every scenario is inconclusive. The change that both have in common is the effect of one operation.
-2. **Scenario.** Follow-up requests to a completed operation must leave the state exactly as it was. A burst must have the effect of one operation.
-3. **Verdict.** A proven violation stands even if a later step fails. Everything that prevents a conclusion raises `Inconclusive`, which can never become a violation.
+1. **Calibration.** Two ordinary operations with new keys, and 1.1 seconds between them in which nothing is sent, long enough to notice a clock that shows seconds. If they fail, if the probe does not show them, or if the state changes while nothing is sent, every scenario is inconclusive. The change that both have in common is the effect of one operation.
+2. **Scenario.** Follow-up requests to a completed operation must leave the state exactly as it was. A burst must have the effect of one operation, and so must a failed attempt together with its retry. A failed attempt may leave a record, so there a violation needs more evidence; see the heuristics in [rules.md](rules.md).
+3. **Verdict.** A proven violation stands even if a later step fails. Everything that prevents a conclusion raises `Inconclusive`, which can never become a violation. An internal error ends the tool with exit code 2, never 1.
+
+Numbers that JavaScript cannot hold exactly, such as 64-bit ids, are compared as text. Answers nested more than 500 levels deep are inconclusive.
 
 A request that ends without an answer may still be running. Later scenarios could blame its late effect on the wrong request, so they are inconclusive.
 
@@ -31,4 +33,4 @@ In `disconnect`, the retry is sent only when the probe shows the complete effect
 
 ## Which hosts can be contacted
 
-`guard.ts` resolves each host name once, checks every address, and returns the addresses. `http.ts` opens sockets to those addresses only; the name is used for the `Host` header and for TLS. So a later DNS answer has no effect. Names must resolve to loopback only, or be listed with `--allow-host`; even then link-local addresses, which include cloud metadata services, are refused. Node's HTTP client does not follow redirects, and because the socket is supplied, it uses no agent and no proxy.
+`guard.ts` resolves each host name once, checks every address, and returns the addresses. `http.ts` opens sockets to those addresses only; the name is used for the `Host` header and for TLS. So a later DNS answer has no effect. Names must resolve to loopback only, or be listed with `--allow-host`; even then a name that resolves to a link-local address, which includes cloud metadata services, is refused, also in its NAT64 (`64:ff9b::/96`) and 6to4 forms. An address given literally to `--allow-host` is taken at your word, link-local or not. Node's HTTP client does not follow redirects, and because the socket is supplied, it uses no agent and no proxy.

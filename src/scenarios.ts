@@ -5,17 +5,22 @@ import { Inconclusive } from "./errors.ts";
 import type { Target } from "./guard.ts";
 import { prepare, send, type Outcome, type RequestSpec, type Response } from "./http.ts";
 import {
+  addedEntries,
+  allMore,
   compareEffects,
   diff,
   effect,
+  escapeToken,
   getPointer,
+  isOtherKind,
+  parseJson,
   parsePointer,
   without,
   type Change,
   type EffectComparison,
   type Json,
 } from "./json.ts";
-import type { Redact } from "./redact.ts";
+import { isSensitiveName, type Redact } from "./redact.ts";
 
 export type Verdict = "pass" | "violation" | "inconclusive" | "skipped";
 
@@ -54,6 +59,8 @@ const UNRELATED = new Set([401, 403, 404, 405, 408, 425, 429]);
 const MAX_DIFFERENCES = 20;
 const RETRY_PAUSE_MS = 25;
 const HOLD_MS = 20;
+/** Long enough for a clock that shows seconds to move. */
+const WATCH_MS = 1100;
 
 const ok = (r: Response) => r.status >= 200 && r.status < 300;
 
@@ -62,6 +69,8 @@ export interface RunContext {
   request: Target;
   probe: Target | undefined;
   redact: Redact;
+  /** How long the state must stay quiet during calibration. Tests shorten it. */
+  watchMs?: number | undefined;
 }
 
 /** One logical operation: all its requests share a key and the values of {{uuid}}. */
@@ -86,6 +95,9 @@ class Findings {
 
   violation(code: string, message: string) {
     if (!this.violations.some((v) => v.code === code)) this.violations.push({ code, message });
+  }
+  differ(found: Difference[]) {
+    for (const d of found) this.differences.push(d);
   }
   note(message: string) {
     if (!this.notes.includes(message)) this.notes.push(message);
@@ -112,6 +124,8 @@ interface Calibration {
   one: Map<string, number>;
   /** Quantities that did not change by the same amount twice, such as timestamps. */
   uncountable: Set<string>;
+  /** Examples of the entries that one operation adds to a list or map. */
+  entries: Map<string, Json[]>;
 }
 
 class Suite {
@@ -198,9 +212,8 @@ class Suite {
   async #sequential() {
     const op = newOperation();
     const { first, before } = await this.#original(op);
-    const replay = await this.#send("replay", op);
-    await this.#expectUnchanged(before, "the replay");
-    this.#judgeReplay(first, this.#answered(replay, "The replay"));
+    const replay = await this.#sendUntilNoConflict("replay", op);
+    await this.#judgeFollowUp(first, replay, before, "the replay");
   }
 
   async #concurrent() {
@@ -308,9 +321,23 @@ class Suite {
     }
     const op = newOperation();
     const { first, before } = await this.#original(op);
-    const second = await this.#send("same key, alternate body", op, alternate);
-    await this.#expectUnchanged(before, "the request with a different body");
-    const answer = this.#answered(second, "The request with a different body");
+    const second = await this.#sendUntilNoConflict("same key, alternate body", op, alternate);
+    await this.#all(
+      () => this.#expectUnchanged(before, "the request with a different body"),
+      () =>
+        this.#judgeDifferentBody(
+          first,
+          this.#answered(second, "The request with a different body"),
+        ),
+      async () => {
+        // The mismatch must not have damaged the stored result.
+        const again = await this.#sendUntilNoConflict("replay of the original", op);
+        await this.#judgeFollowUp(first, again, before, "the replay of the original");
+      },
+    );
+  }
+
+  #judgeDifferentBody(first: Response, answer: Response) {
     const expected = this.#config.expect.differentBody;
 
     if (ok(answer)) {
@@ -350,6 +377,7 @@ class Suite {
       headers: failing.headers,
       ...(failing.body === undefined ? {} : { body: failing.body }),
     };
+    const reference = await this.#failingReference();
     const start = await this.#state();
     const first = this.#answered(
       await this.#send("failing request", op, variation),
@@ -365,26 +393,11 @@ class Suite {
         `failingRequest got ${first.status}, which the server sends before it looks at the key.`,
       );
     }
-    const afterFirst = await this.#state();
     const second = this.#answered(
       await this.#sendUntilNoConflict("identical retry", op, variation),
       "The retry",
     );
     const afterSecond = await this.#state();
-    const firstChanged = this.#changes(start, afterFirst).length > 0;
-    const secondChanges = this.#changes(afterFirst, afterSecond);
-
-    if (firstChanged && secondChanges.length > 0) {
-      await this.#stateViolation(
-        "duplicate-effect",
-        `The request that got ${first.status} changed state, and its retry changed state again.`,
-        secondChanges,
-      );
-    } else if (firstChanged) {
-      this.#f.note(
-        `The request that got ${first.status} changed state; the retry did not change it again.`,
-      );
-    }
 
     // The first answer was complete, so nothing is outstanding and 409 can only be a leftover lock.
     if (this.#isConflict(second) && !this.#isConflict(first)) {
@@ -392,7 +405,7 @@ class Suite {
         "key-stuck",
         `The first attempt ended with ${first.status}, but the key still gets ${second.status} after ${this.#config.settleMs} ms. No retry can succeed.`,
       );
-      return;
+      return this.#judgeTotal(start, afterSecond, reference, false);
     }
     const expected = this.#config.expect.afterError;
     if (ok(second)) {
@@ -403,25 +416,103 @@ class Suite {
         );
       }
       this.#f.note("The retry was executed and succeeded.");
-      const third = this.#answered(
-        await this.#send("replay of the success", op, variation),
-        "The replay",
+      const third = await this.#sendUntilNoConflict("replay of the success", op, variation);
+      const last = await this.#state();
+      return this.#all(
+        async () => {
+          // Complete before the replay and changed after it: that was the replay. Otherwise a
+          // part of the effect may only have arrived late, and the total decides.
+          const complete =
+            start !== undefined &&
+            reference !== undefined &&
+            reference.one.size > 0 &&
+            this.#compareWithOne(start, afterSecond!, reference) === "same";
+          const changes = this.#changes(afterSecond, last);
+          if (complete && changes.length > 0) {
+            await this.#stateViolation(
+              "state-changed",
+              "State changed after the replay of the successful retry: the operation had an effect again.",
+              changes,
+            );
+          } else await this.#judgeTotal(start, last, reference, true);
+        },
+        () => this.#judgeReplay(second, this.#answered(third, "The replay")),
       );
-      await this.#expectUnchanged(afterSecond, "the replay after the successful retry");
-      this.#judgeReplay(second, third);
-    } else if (second.status === first.status) {
-      if (expected === "retry") {
-        this.#f.violation(
-          "error-replayed",
-          `The retry got ${second.status} again; expect.afterError asks for a new attempt that succeeds.`,
-        );
-      }
-      this.#f.note(`The retry got ${second.status} again, either stored or produced anew.`);
-    } else {
+    }
+    await this.#judgeTotal(start, afterSecond, reference, false);
+    if (second.status !== first.status) {
       throw new Inconclusive(
         `The first attempt got ${first.status} and the identical retry ${second.status}.`,
       );
     }
+    if (expected === "retry") {
+      this.#f.violation(
+        "error-replayed",
+        `The retry got ${second.status} again; expect.afterError asks for a new attempt that succeeds.`,
+      );
+    }
+    this.#f.note(`The retry got ${second.status} again, either stored or produced anew.`);
+  }
+
+  /**
+   * The effect of one successful operation of the kind that failingRequest sends. A body of its
+   * own may move other amounts, so it is measured without the headers that make it fail.
+   * Undefined if that is impossible because the body itself causes the error.
+   */
+  async #failingReference(): Promise<Calibration | undefined> {
+    const { headers, body } = this.#config.failingRequest!;
+    if (body === undefined || !this.#config.probe) return this.#calibration as Calibration;
+    if (Object.keys(headers).length === 0) return undefined;
+    try {
+      return await this.#measure("failing body without the failing headers", { body });
+    } catch (error) {
+      if (!(error instanceof Inconclusive) || this.#unknownOutcome) throw error;
+      return undefined;
+    }
+  }
+
+  /** Judges what a failed attempt and all its retries did together: at most one operation. */
+  async #judgeTotal(
+    start: Json | undefined,
+    end: Json | undefined,
+    reference: Calibration | undefined,
+    succeeded: boolean,
+  ) {
+    if (start === undefined || end === undefined) return;
+    const changes = diff(start, end);
+    if (changes.length === 0) {
+      if (!succeeded) return;
+      throw new Inconclusive(
+        "The retry reported success, but the state shows no effect. It may arrive late: raise probe.delayMs.",
+      );
+    }
+    const one = reference ?? (this.#calibration as Calibration);
+    const comparison = this.#compareWithOne(start, end, one);
+    if (comparison === "same") {
+      if (!succeeded) {
+        this.#f.note("Every attempt reported an error, but together they had the effect of one.");
+      }
+      return;
+    }
+    const seen = effect(start, end);
+    const others = [...addedEntries(one.one, start, end)].some(([key, entries]) =>
+      entries.some((entry) => isOtherKind(one.entries.get(key) ?? [], entry)),
+    );
+    // A server may record a failed attempt. Only if everything that one operation moves has moved
+    // too far, by entries like those of a success, was the work itself done twice.
+    if (reference && comparison === "more" && allMore(one.one, seen) && !others) {
+      return this.#stateViolation(
+        "duplicate-effect",
+        "The failed attempt and its retries together changed state more than one operation does.",
+        changes,
+      );
+    }
+    this.#f.differ(changes.map((c) => this.#difference("state", c)));
+    throw new Inconclusive(
+      reference
+        ? "The failed attempt and its retry changed state differently from one operation, but this does not prove that the work was done twice: the server may record failed attempts. Use probe.select to look only at successful operations."
+        : "The effect of failingRequest.body cannot be measured by itself, because it fails without extra headers, so the state change cannot be judged. Make the request fail with a header instead.",
+    );
   }
 
   async #disconnect() {
@@ -465,9 +556,8 @@ class Suite {
       );
     }
     if (!ok(answer)) return this.#rejectedReplay(answer);
-    const again = this.#answered(await this.#send("second retry", op), "The second retry");
-    await this.#expectUnchanged(settled, "the second retry");
-    this.#judgeReplay(answer, again);
+    const again = await this.#sendUntilNoConflict("second retry", op);
+    await this.#judgeFollowUp(answer, again, settled, "the second retry");
   }
 
   async #missingKey() {
@@ -508,49 +598,58 @@ class Suite {
 
   // --- judging ---------------------------------------------------------------------------
 
-  /**
-   * Runs two ordinary operations, to learn that the request works and what one operation does to
-   * the state. Only what both change by the same amount can be counted: a timestamp cannot.
-   */
   async #calibrate() {
     if (this.#calibration instanceof Inconclusive) throw this.#calibration;
     if (this.#calibration) return;
     try {
-      const start = await this.#state();
-      this.#baseline(await this.#send("calibration", newOperation()));
-      if (start === undefined) {
-        this.#calibration = { one: new Map(), uncountable: new Set() };
-        return;
-      }
-      const middle = (await this.#state())!;
-      this.#baseline(await this.#send("second calibration", newOperation()));
-      const end = (await this.#state())!;
-      if (diff(start, middle).length === 0 || diff(middle, end).length === 0) {
-        throw new Inconclusive(
-          "A successful request did not change the probed state, so the probe cannot show a duplicate. Check probe.url and probe.select, or raise probe.delayMs if the change appears later.",
-        );
-      }
-      await sleep(RETRY_PAUSE_MS);
-      if (diff(end, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);
-
-      const one = effect(start, middle);
-      const second = effect(middle, end);
-      const uncountable = new Set<string>();
-      for (const key of new Set([...one.keys(), ...second.keys()])) {
-        const only = (e: Map<string, number>) => new Map(e.has(key) ? [[key, e.get(key)!]] : []);
-        if (compareEffects(only(one), only(second)) !== "same") uncountable.add(key);
-      }
-      for (const key of uncountable) one.delete(key);
-      this.#calibration = { one, uncountable };
+      this.#calibration = await this.#measure("calibration");
     } catch (error) {
       if (error instanceof Inconclusive) this.#calibration = error;
       throw error;
     }
   }
 
+  /**
+   * Runs two ordinary operations, to learn that the request works and what one operation does to
+   * the state. Only what both change by the same amount can be counted: a timestamp cannot.
+   */
+  async #measure(label: string, variation?: Variation): Promise<Calibration> {
+    const start = await this.#state();
+    this.#baseline(await this.#send(label, newOperation(), variation));
+    if (start === undefined) return { one: new Map(), uncountable: new Set(), entries: new Map() };
+    const middle = (await this.#state())!;
+    // Nothing is sent in this time. It also gives the two operations different timestamps.
+    await sleep(this.#ctx.watchMs ?? WATCH_MS);
+    if (diff(middle, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);
+    this.#baseline(await this.#send(`second ${label}`, newOperation(), variation));
+    const end = (await this.#state())!;
+    if (diff(start, middle).length === 0 || diff(middle, end).length === 0) {
+      throw new Inconclusive(
+        "A successful request did not change the probed state, so the probe cannot show a duplicate. Check probe.url and probe.select, or raise probe.delayMs if the change appears later.",
+      );
+    }
+    await sleep(RETRY_PAUSE_MS);
+    if (diff(end, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);
+
+    const one = effect(start, middle);
+    const second = effect(middle, end);
+    const uncountable = new Set<string>();
+    for (const key of new Set([...one.keys(), ...second.keys()])) {
+      const only = (e: Map<string, number>) => new Map(e.has(key) ? [[key, e.get(key)!]] : []);
+      if (compareEffects(only(one), only(second)) !== "same") uncountable.add(key);
+    }
+    for (const key of uncountable) one.delete(key);
+    const entries = addedEntries(one, start, middle);
+    for (const [key, more] of addedEntries(one, middle, end)) entries.get(key)?.push(...more);
+    return { one, uncountable, entries };
+  }
+
   /** Compares a state change with the effect of one operation, over the countable quantities. */
-  #compareWithOne(before: Json, after: Json): EffectComparison {
-    const { one, uncountable } = this.#calibration as Calibration;
+  #compareWithOne(
+    before: Json,
+    after: Json,
+    { one, uncountable } = this.#calibration as Calibration,
+  ): EffectComparison {
     if (one.size === 0) {
       throw new Inconclusive(
         "The probed state changes, but no number, list length or key count in it changes by the same amount for each operation, so operations cannot be counted. Probe something countable, such as a list or a total.",
@@ -596,6 +695,28 @@ class Suite {
     return outcome;
   }
 
+  /** Runs every step. A step that cannot tell must not hide what a later step proves. */
+  async #all(...steps: (() => void | Promise<void>)[]) {
+    let unclear: Inconclusive | undefined;
+    for (const step of steps) {
+      try {
+        await step();
+      } catch (error) {
+        if (!(error instanceof Inconclusive)) throw error;
+        unclear ??= error;
+      }
+    }
+    if (unclear) throw unclear;
+  }
+
+  /** A follow-up to a completed operation: no effect, and the same answer. */
+  #judgeFollowUp(first: Response, outcome: Outcome, before: Json | undefined, subject: string) {
+    return this.#all(
+      () => this.#expectUnchanged(before, subject),
+      () => this.#judgeReplay(first, this.#answered(outcome, "The replay")),
+    );
+  }
+
   #judgeReplay(first: Response, replay: Response) {
     if (ok(replay)) this.#sameAnswer(first, replay, "the original and the replay");
     else this.#rejectedReplay(replay);
@@ -607,9 +728,10 @@ class Suite {
         `The replay got ${replay.status}, which says nothing about idempotency.`,
       );
     }
+    const lasting = this.#isConflict(replay) ? ` for ${this.#config.settleMs} ms` : "";
     this.#f.violation(
       "replay-rejected",
-      `The original request succeeded, but its replay got ${replay.status}. The client cannot learn the result.`,
+      `The original request succeeded, but its replay got ${replay.status}${lasting}. The client cannot learn the result.`,
     );
   }
 
@@ -630,7 +752,7 @@ class Suite {
     if (this.#f.violations.some((v) => v.code === "different-result")) return;
     const found = this.#differences(first, second);
     if (found.length === 0) return;
-    this.#f.differences.push(...found);
+    this.#f.differ(found);
     if (violation) {
       this.#f.violation(
         "different-result",
@@ -663,13 +785,16 @@ class Suite {
   }
 
   #difference(what: Difference["what"], change: Change): Difference {
-    const name = what === "header" ? change.path : change.path.split("/").at(-1);
+    // Redacted by segment, because escaping changes a secret that contains "/" or "~".
+    const segments = what === "header" ? [change.path] : parsePointer(change.path);
+    const name = segments.find(isSensitiveName);
     const show = (value: Json | undefined) => {
       if (value === undefined) return "(absent)";
       const text = JSON.stringify(this.#ctx.redact(value, name));
       return text.length > 200 ? `${text.slice(0, 200)}… (${text.length} characters)` : text;
     };
-    const path = this.#ctx.redact(change.path) as string;
+    const shown = segments.map((segment) => this.#ctx.redact(segment) as string);
+    const path = what === "header" ? shown[0]! : shown.map((t) => `/${escapeToken(t)}`).join("");
     return { what, path, first: show(change.first), second: show(change.second) };
   }
 
@@ -696,7 +821,7 @@ class Suite {
         diff(before, after),
       );
     } else if (comparison === "different" && this.#f.violations.length === 0) {
-      this.#f.differences.push(...diff(before, after).map((c) => this.#difference("state", c)));
+      this.#f.differ(diff(before, after).map((c) => this.#difference("state", c)));
       throw new Inconclusive(
         problem ??
           "The burst changed state differently from a single operation, but not clearly more. Use probe.select or probe.ignore to leave out unrelated values, or raise probe.delayMs.",
@@ -709,7 +834,7 @@ class Suite {
     const settled = await this.#state();
     await sleep(RETRY_PAUSE_MS * 2);
     if (diff(settled, await this.#state()).length > 0) throw new Inconclusive(UNSTABLE);
-    this.#f.differences.push(...changes.map((c) => this.#difference("state", c)));
+    this.#f.differ(changes.map((c) => this.#difference("state", c)));
     this.#f.violation(code, message);
   }
 
@@ -824,14 +949,6 @@ function mergeHeaders(base: Record<string, string>, extra: Record<string, string
 function fill(value: Json | undefined, uuid: string): Json | undefined {
   if (value === undefined) return undefined;
   return JSON.parse(JSON.stringify(value).replaceAll("{{uuid}}", uuid)) as Json;
-}
-
-function parseJson(text: string): Json | undefined {
-  try {
-    return JSON.parse(text) as Json;
-  } catch {
-    return undefined;
-  }
 }
 
 function summarise(outcomes: Outcome[]): string {
